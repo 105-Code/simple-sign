@@ -343,6 +343,20 @@ fn preparar_pdf(original: &[u8], nombre: &str, _cedula: &str, recuadro: Option<R
     };
     annots.push(lopdf::Object::Reference((id_campo, 0)));
     pagina.set("Annots", lopdf::Object::Array(annots));
+    // Se conserva el formulario que ya tenga el documento (con sus firmas anteriores) y solo se agrega el campo nuevo.
+    let mut acro = match catalogo.get(b"AcroForm") {
+        Ok(lopdf::Object::Dictionary(d)) => d.clone(),
+        Ok(lopdf::Object::Reference(r)) => doc.get_object(*r)?.as_dict()?.clone(),
+        _ => lopdf::Dictionary::new(),
+    };
+    let mut campos = match acro.get(b"Fields") {
+        Ok(lopdf::Object::Array(a)) => a.clone(),
+        Ok(lopdf::Object::Reference(r)) => doc.get_object(*r)?.as_array()?.clone(),
+        _ => vec![],
+    };
+    campos.push(lopdf::Object::Reference((id_campo, 0)));
+    acro.set("Fields", lopdf::Object::Array(campos));
+    acro.set("SigFlags", lopdf::Object::Integer(3));
     catalogo.set("AcroForm", lopdf::Object::Reference((id_form, 0)));
 
     let ahora = chrono::Local::now();
@@ -384,22 +398,16 @@ fn preparar_pdf(original: &[u8], nombre: &str, _cedula: &str, recuadro: Option<R
         }
         None => escribir(id_campo, format!("<< /Type /Annot /Subtype /Widget /FT /Sig /T (SimpleSign{id_firma}) /V {id_firma} 0 R /Rect [0 0 0 0] /F 132 /P {} {} R >>", pagina_id.0, pagina_id.1), &mut agregado, &mut offsets),
     }
-    escribir(id_form, format!("<< /Fields [{id_campo} 0 R] /SigFlags 3 >>"), &mut agregado, &mut offsets);
+    escribir(id_form, dict_a_texto(&acro), &mut agregado, &mut offsets);
     escribir(pagina_id.0, dict_a_texto(&pagina), &mut agregado, &mut offsets);
     escribir(raiz_ref.0, dict_a_texto(&catalogo), &mut agregado, &mut offsets);
 
-    // Tabla de referencias de esta actualización (una subsección por objeto).
-    let inicio_xref = original.len() + agregado.len();
-    offsets.sort();
-    agregado.extend_from_slice(b"xref\n");
-    for (id, off) in &offsets { agregado.extend_from_slice(format!("{id} 1\n{off:010} 00000 n \n").as_bytes()); }
+    // Referencias de esta actualización: del mismo tipo (tabla o flujo) que usa el documento, para no mezclarlos.
     let prev = encontrar_startxref(original)?;
-    let mut trailer = format!("trailer\n<< /Size {} /Root {} {} R /Prev {prev}", id_alfa + 1, raiz_ref.0, raiz_ref.1);
-    if let Ok(info) = doc.trailer.get(b"Info") { trailer.push_str(&format!(" /Info {}", objeto_a_texto(info))); }
-    if let Ok(idd) = doc.trailer.get(b"ID") { trailer.push_str(&format!(" /ID {}", objeto_a_texto(idd))); }
-    trailer.push_str(" >>\n");
-    agregado.extend_from_slice(trailer.as_bytes());
-    agregado.extend_from_slice(format!("startxref\n{inicio_xref}\n%%EOF\n").as_bytes());
+    let mut extras = String::new();
+    if let Ok(info) = doc.trailer.get(b"Info") { extras.push_str(&format!(" /Info {}", objeto_a_texto(info))); }
+    if let Ok(idd) = doc.trailer.get(b"ID") { extras.push_str(&format!(" /ID {}", objeto_a_texto(idd))); }
+    escribir_xref(&mut agregado, original.len(), &mut offsets, id_alfa + 1, raiz_ref, prev, &extras, usa_xref_flujo(original, prev));
 
     let mut bytes = original.to_vec();
     bytes.extend_from_slice(&agregado);
@@ -412,6 +420,40 @@ fn preparar_pdf(original: &[u8], nombre: &str, _cedula: &str, recuadro: Option<R
     let pos_br = buscar(&bytes, original.len(), marcador_br.as_bytes())?;
     bytes[pos_br..pos_br + br.len()].copy_from_slice(br.as_bytes());
     Ok(Preparado { bytes, inicio_contents, fin_contents })
+}
+
+/// ¿La última tabla de referencias del documento es un flujo (`N 0 obj << /Type /XRef`) y no una tabla clásica?
+pub(crate) fn usa_xref_flujo(pdf: &[u8], inicio: usize) -> bool {
+    pdf.get(inicio..).map(|r| !r.trim_ascii_start().starts_with(b"xref")).unwrap_or(false)
+}
+
+/// Escribe la sección de referencias de una actualización incremental y su `startxref`.
+/// `siguiente_id` es el primer número de objeto libre; si `flujo`, el propio flujo usa ese número.
+pub(crate) fn escribir_xref(agregado: &mut Vec<u8>, base: usize, offsets: &mut Vec<(u32, usize)>, siguiente_id: u32, raiz: (u32, u16), prev: usize, extras: &str, flujo: bool) {
+    let inicio_xref = base + agregado.len();
+    let generacion = |id: u32| if id == raiz.0 { raiz.1 } else { 0 };
+    if flujo {
+        offsets.push((siguiente_id, inicio_xref));
+        offsets.sort();
+        let mut datos: Vec<u8> = vec![];
+        let mut indice = String::new();
+        for (id, off) in offsets.iter() {
+            indice.push_str(&format!("{id} 1 "));
+            datos.push(1);
+            datos.extend_from_slice(&(*off as u32).to_be_bytes());
+            datos.extend_from_slice(&generacion(*id).to_be_bytes());
+        }
+        agregado.extend_from_slice(format!("{siguiente_id} 0 obj\n<< /Type /XRef /Size {} /W [1 4 2] /Index [{}] /Root {} {} R /Prev {prev}{extras} /Length {} >>\nstream\n",
+            siguiente_id + 1, indice.trim_end(), raiz.0, raiz.1, datos.len()).as_bytes());
+        agregado.extend_from_slice(&datos);
+        agregado.extend_from_slice(b"\nendstream\nendobj\n");
+    } else {
+        offsets.sort();
+        agregado.extend_from_slice(b"xref\n");
+        for (id, off) in offsets.iter() { agregado.extend_from_slice(format!("{id} 1\n{off:010} {:05} n \n", generacion(*id)).as_bytes()); }
+        agregado.extend_from_slice(format!("trailer\n<< /Size {siguiente_id} /Root {} {} R /Prev {prev}{extras} >>\n", raiz.0, raiz.1).as_bytes());
+    }
+    agregado.extend_from_slice(format!("startxref\n{inicio_xref}\n%%EOF\n").as_bytes());
 }
 
 fn buscar(h: &[u8], desde: usize, aguja: &[u8]) -> Result<usize> {
@@ -595,5 +637,54 @@ mod pruebas_sello {
         let rec = Recuadro { pagina: 1, x1: 20.0, y1: 60.0, x2: 231.0, y2: 119.0 };
         let p = preparar_pdf(&bytes, "CN=NOMBRE APELLIDO APELLIDO (FIRMA),SERIALNUMBER=CPF-01-2345-6789", "x", Some(rec)).unwrap();
         if let Ok(ruta) = std::env::var("SELLO_PRUEBA") { std::fs::write(ruta, p.bytes).unwrap(); }
+    }
+
+    /// Un documento que ya tiene una firma debe conservarla en el formulario al agregar otra,
+    /// y el ByteRange de cada firma debe apuntar a su hueco real.
+    #[test]
+    fn segunda_firma_conserva_la_primera() {
+        use lopdf::{Dictionary, Document, Object};
+        let mut doc = Document::with_version("1.5");
+        let paginas = doc.new_object_id();
+        let mut d = Dictionary::new();
+        d.set("Type", "Page"); d.set("Parent", paginas);
+        d.set("MediaBox", vec![0.into(), 0.into(), 400.into(), 200.into()]);
+        let pagina = doc.add_object(d);
+        let mut d = Dictionary::new();
+        d.set("Type", "Pages"); d.set("Kids", vec![pagina.into()]); d.set("Count", 1);
+        doc.objects.insert(paginas, Object::Dictionary(d));
+        let mut d = Dictionary::new();
+        d.set("Type", "Catalog"); d.set("Pages", paginas);
+        let raiz = doc.add_object(d);
+        doc.trailer.set("Root", raiz);
+        let mut bytes = vec![];
+        doc.save_to(&mut bytes).unwrap();
+        let rec = Recuadro { pagina: 1, x1: 20.0, y1: 60.0, x2: 231.0, y2: 119.0 };
+        let nombre = "CN=NOMBRE APELLIDO (FIRMA),SERIALNUMBER=CPF-01-2345-6789";
+        let uno = preparar_pdf(&bytes, nombre, "x", Some(rec)).unwrap();
+        let dos = preparar_pdf(&uno.bytes, nombre, "x", Some(rec)).unwrap();
+        let d2 = Document::load_mem(&dos.bytes).unwrap();
+        let raiz = d2.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        let cat = d2.get_object(raiz).unwrap().as_dict().unwrap();
+        let acro = d2.get_object(cat.get(b"AcroForm").unwrap().as_reference().unwrap()).unwrap().as_dict().unwrap();
+        assert_eq!(acro.get(b"Fields").unwrap().as_array().unwrap().len(), 2, "se perdió la firma anterior del formulario");
+        // El hueco de cada firma empieza en '<' y termina en '>'.
+        for (ini, fin) in [(uno.inicio_contents, uno.fin_contents), (dos.inicio_contents, dos.fin_contents)] {
+            assert_eq!(dos.bytes[ini], b'<');
+            assert_eq!(dos.bytes[fin - 1], b'>');
+        }
+    }
+
+    /// Prepara (sin firmar) un PDF real y lo guarda para inspeccionarlo:
+    /// `PREP_ENTRADA=… PREP_SALIDA=… cargo test preparar_archivo -- --ignored`
+    #[test]
+    #[ignore]
+    fn preparar_archivo() {
+        let entrada = std::env::var("PREP_ENTRADA").expect("PREP_ENTRADA");
+        let salida = std::env::var("PREP_SALIDA").expect("PREP_SALIDA");
+        let bytes = std::fs::read(entrada).unwrap();
+        let rec = Recuadro { pagina: 1, x1: 20.0, y1: 60.0, x2: 231.0, y2: 119.0 };
+        let p = preparar_pdf(&bytes, "CN=PRUEBA (FIRMA),SERIALNUMBER=CPF-01-0000-0000", "x", Some(rec)).unwrap();
+        std::fs::write(salida, p.bytes).unwrap();
     }
 }

@@ -20,7 +20,7 @@ use x509_cert::ext::pkix::{AuthorityInfoAccessSyntax, CrlDistributionPoints};
 use x509_cert::serial_number::SerialNumber;
 use x509_cert::Certificate;
 
-use crate::firma::{dict_a_texto, encontrar_startxref, objeto_a_texto};
+use crate::firma::{dict_a_texto, encontrar_startxref, escribir_xref, objeto_a_texto, usa_xref_flujo};
 
 const OID_AIA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.1.1");
 const OID_CRL_DP: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.31");
@@ -236,6 +236,26 @@ fn escribir_dss(pdf: &[u8], cms_der: &[u8], p: &Pruebas) -> Result<Vec<u8>> {
         id
     };
     let refs = |ids: &[u32]| ids.iter().map(|i| format!("{i} 0 R")).collect::<Vec<_>>().join(" ");
+    // Si el documento ya trae un DSS (firmas anteriores con validación a largo plazo), se conserva y se le suma lo nuevo.
+    let existente = match catalogo.get(b"DSS") {
+        Ok(lopdf::Object::Reference(r)) => doc.get_object(*r).ok().and_then(|o| o.as_dict().ok()).cloned(),
+        Ok(lopdf::Object::Dictionary(d)) => Some(d.clone()),
+        _ => None,
+    };
+    let previos = |clave: &[u8]| -> String {
+        let lista = existente.as_ref().and_then(|d| match d.get(clave) {
+            Ok(lopdf::Object::Array(a)) => Some(a.clone()),
+            Ok(lopdf::Object::Reference(r)) => doc.get_object(*r).ok().and_then(|o| o.as_array().ok()).cloned(),
+            _ => None,
+        });
+        lista.map(|a| a.iter().map(objeto_a_texto).collect::<Vec<_>>().join(" ")).unwrap_or_default()
+    };
+    let vri_previos = existente.as_ref().and_then(|d| match d.get(b"VRI") {
+        Ok(lopdf::Object::Dictionary(v)) => Some(v.clone()),
+        Ok(lopdf::Object::Reference(r)) => doc.get_object(*r).ok().and_then(|o| o.as_dict().ok()).cloned(),
+        _ => None,
+    }).map(|v| v.iter().map(|(k, x)| format!("/{} {}", String::from_utf8_lossy(k), objeto_a_texto(x))).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+    let (prev_c, prev_o, prev_r) = (previos(b"Certs"), previos(b"OCSPs"), previos(b"CRLs"));
     let certs: Vec<u32> = p.certs.iter().map(|d| flujo(d, &mut agregado, &mut offsets)).collect();
     let ocsps: Vec<u32> = p.ocsps.iter().map(|d| flujo(d, &mut agregado, &mut offsets)).collect();
     let crls: Vec<u32> = p.crls.iter().map(|d| flujo(d, &mut agregado, &mut offsets)).collect();
@@ -245,8 +265,8 @@ fn escribir_dss(pdf: &[u8], cms_der: &[u8], p: &Pruebas) -> Result<Vec<u8>> {
     let id_dss = siguiente;
     offsets.push((id_dss, pdf.len() + agregado.len()));
     agregado.extend_from_slice(format!(
-        "{id_dss} 0 obj\n<< /Type /DSS /Certs [{c}] /OCSPs [{o}] /CRLs [{r}] /VRI << /{vri_clave} << /Type /VRI /Cert [{c}] /OCSP [{o}] /CRL [{r}] >> >> >>\nendobj\n",
-        c = refs(&certs), o = refs(&ocsps), r = refs(&crls)).as_bytes());
+        "{id_dss} 0 obj\n<< /Type /DSS /Certs [{pc} {c}] /OCSPs [{po} {o}] /CRLs [{pr} {r}] /VRI << {vri_previos} /{vri_clave} << /Type /VRI /Cert [{c}] /OCSP [{o}] /CRL [{r}] >> >> >>\nendobj\n",
+        pc = prev_c, po = prev_o, pr = prev_r, c = refs(&certs), o = refs(&ocsps), r = refs(&crls)).as_bytes());
 
     catalogo.set("DSS", lopdf::Object::Reference((id_dss, 0)));
     let mut ext = lopdf::Dictionary::new();
@@ -258,19 +278,11 @@ fn escribir_dss(pdf: &[u8], cms_der: &[u8], p: &Pruebas) -> Result<Vec<u8>> {
     offsets.push((raiz_ref.0, pdf.len() + agregado.len()));
     agregado.extend_from_slice(format!("{} {} obj\n{}\nendobj\n", raiz_ref.0, raiz_ref.1, dict_a_texto(&catalogo)).as_bytes());
 
-    let inicio_xref = pdf.len() + agregado.len();
-    offsets.sort();
-    agregado.extend_from_slice(b"xref\n");
-    for (id, off) in &offsets {
-        let generacion = if *id == raiz_ref.0 { raiz_ref.1 } else { 0 };
-        agregado.extend_from_slice(format!("{id} 1\n{off:010} {generacion:05} n \n").as_bytes());
-    }
-    let mut trailer = format!("trailer\n<< /Size {} /Root {} {} R /Prev {}", id_dss + 1, raiz_ref.0, raiz_ref.1, encontrar_startxref(pdf)?);
-    if let Ok(info) = doc.trailer.get(b"Info") { trailer.push_str(&format!(" /Info {}", objeto_a_texto(info))); }
-    if let Ok(idd) = doc.trailer.get(b"ID") { trailer.push_str(&format!(" /ID {}", objeto_a_texto(idd))); }
-    trailer.push_str(" >>\n");
-    agregado.extend_from_slice(trailer.as_bytes());
-    agregado.extend_from_slice(format!("startxref\n{inicio_xref}\n%%EOF\n").as_bytes());
+    let prev = encontrar_startxref(pdf)?;
+    let mut extras = String::new();
+    if let Ok(info) = doc.trailer.get(b"Info") { extras.push_str(&format!(" /Info {}", objeto_a_texto(info))); }
+    if let Ok(idd) = doc.trailer.get(b"ID") { extras.push_str(&format!(" /ID {}", objeto_a_texto(idd))); }
+    escribir_xref(&mut agregado, pdf.len(), &mut offsets, id_dss + 1, raiz_ref, prev, &extras, usa_xref_flujo(pdf, prev));
 
     let mut bytes = pdf.to_vec();
     bytes.extend_from_slice(&agregado);
