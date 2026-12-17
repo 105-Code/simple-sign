@@ -28,3 +28,75 @@ button.enlace { background: none; border: none; color: #1d5fd1; text-decoration:
 .vista-sello { display: flex; flex-direction: column; gap: 6px; }
 .vista-sello small { color: #5b6676; }
 .vista-sello canvas { width: 422px; max-width: 100%; border: 1px dashed #c4cbd4; border-radius: 6px; background: #f3f5f7; padding: 8px; box-sizing: content-box; align-self: flex-start; }
+
+/* ---- Tema: azul marino de confianza, verde para el éxito (contraste AA) ---- */
+:root { --azul: #1e3a5f; --azul-2: #2563eb; --verde: #166534; --verde-bg: #e8f5ec; --rojo: #b3261e; --rojo-bg: #fdecea; --borde: #cbd5e1; --suave: #475569;
+  font-size: 17px; line-height: 1.5; color: #0f172a; background: #f1f5f9; }
+button { min-height: 44px; border-color: var(--borde); transition: background-color .15s, border-color .15s; }
+button:hover:not(:disabled) { background: #f1f5f9; }
+button.principal, button.grande { background: var(--azul); border-color: var(--azul); }
+button.principal:hover:not(:disabled), button.grande:hover:not(:disabled) { background: #16304f; }
+button.enlace { color: var(--azul-2); min-height: 44px; }
+:focus-visible { outline: 3px solid var(--azul-2); outline-offset: 2px; }
+.dialogo input { min-height: 44px; box-sizing: border-box; }
+
+.pasos { list-style: none; display: flex; justify-content: center; gap: 12px; margin: 14px 20px 0; padding: 0; flex-wrap: wrap; }
+.pasos li { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-radius: 999px; background: #fff; border: 1px solid var(--borde); color: var(--suave); flex-wrap: wrap; }
+.pasos li b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #e2e8f0; color: var(--suave); font-size: .9rem; }
+.pasos li small { flex-basis: 100%; margin-left: 38px; margin-top: -6px; color: var(--suave); }
+.pasos li.actual { border-color: var(--azul); color: var(--azul); font-weight: 600; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+.pasos li.actual b { background: var(--azul); color: #fff; }
+.pasos li.hecho b { background: var(--verde); color: #fff; }
+.icono { width: 1.1em; height: 1.1em; }
+
+.exito { display: flex; align-items: center; gap: 16px; margin: 14px auto 0; max-width: 720px; padding: 14px 20px; border-radius: 12px; background: var(--verde-bg); border: 1px solid #86c99b; color: var(--verde); text-align: left; }
+.exito > .icono { width: 2.2rem; height: 2.2rem; flex: none; }
+.exito > div { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.exito code { word-break: break-all; color: #0f172a; }
+.exito-mini { display: flex; align-items: center; gap: 6px; color: var(--verde); margin: 0; font-weight: 600; }
+.error { display: flex; flex-direction: column; gap: 2px; margin: 14px auto 0; max-width: 720px; padding: 12px 18px; border-radius: 12px; background: var(--rojo-bg); border: 1px solid #f0b3ae; color: var(--rojo); text-align: left; }
+.dialogo .error { margin: 0; max-width: none; }
+.error span { color: #0f172a; } .error details { margin-top: 4px; color: var(--suave); font-size: .85rem; } .error code { display: block; margin-top: 4px; word-break: break-word; }
+.caja { display: grid; place-items: center; } .caja span { background: var(--azul); color: #fff; font-size: 12px; line-height: 1.2; padding: 3px 8px; border-radius: 4px; }
+.dialogo .fila { align-items: stretch; }
+.progreso { display: flex; align-items: center; gap: 10px; color: var(--azul); font-weight: 600; }
+.giro { width: 18px; height: 18px; border-radius: 50%; border: 3px solid #cbd5e1; border-top-color: var(--azul); animation: gira .8s linear infinite; flex: none; }
+@keyframes gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .giro { animation-duration: 3s; } button { transition: none; } }
+
+/* Ajustes compacto: el contenido se desplaza y los botones quedan siempre visibles */
+.dialogo.ancho { max-height: calc(100vh - 32px); box-sizing: border-box; padding: 20px 24px; gap: 10px; width: min(560px, calc(100vw - 32px)); }
+.dialogo.ancho .cuerpo { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; padding-right: 4px; }
+.dialogo.ancho .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dialogo.ancho label { gap: 4px; font-size: .95rem; }
+.dialogo.ancho input { font-size: 1rem; padding: 6px 10px; min-width: 0; }
+.dialogo.ancho .botones { flex-wrap: wrap; padding-top: 4px; border-top: 1px solid #e2e8f0; }
+.dialogo.ancho .vista-sello canvas { width: 300px; }
+
+/* Ajustes: una fila por campo (etiqueta : campo), título a la izquierda, secciones centradas */
+.dialogo.ancho h2 { text-align: left; }
+.dialogo.ancho h3 { margin: 6px 0 0; text-align: center; font-size: 1rem; color: var(--azul); border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+.dialogo.ancho h3 small { font-weight: 400; color: var(--suave); }
+.dialogo.ancho .campo { display: grid; grid-template-columns: 190px 1fr; align-items: center; gap: 12px; flex-direction: row; }
+.dialogo.ancho .campo > span { display: flex; flex-direction: column; font-weight: 600; }
+.dialogo.ancho .campo > span small { font-weight: 400; color: var(--suave); }
+.dialogo.ancho .campo .fila { min-width: 0; }
+.dialogo.ancho .vista-sello { align-items: center; }
+.dialogo.ancho .vista-sello canvas { align-self: center; }
+@media (max-width: 520px) { .dialogo.ancho .campo { grid-template-columns: 1fr; gap: 4px; } }
+
+.botones.separados { justify-content: space-between; align-items: center; }
+.botones.separados .derecha { display: flex; gap: 10px; }
+.dialogo.ancho .campo, .dialogo.ancho .campo > span { text-align: left; align-items: flex-start; }
+.dialogo.ancho .campo { align-items: center; }
+
+/* Cabecera + pasos + avisos siempre visibles al desplazarse por el documento */
+.visor header { position: static; }
+.barra { position: sticky; top: 0; z-index: 3; background: #f1f5f9; padding-bottom: 10px; box-shadow: 0 4px 8px -6px rgba(15,23,42,.35); }
+.barra .pasos, .barra .exito, .barra .error { margin-top: 10px; }
+.barra .pasos li { padding: 4px 14px; }
+.barra .pasos li small { flex-basis: auto; margin: 0 0 0 4px; }
+.barra .exito { padding: 8px 16px; } .barra .exito > .icono { width: 1.6rem; height: 1.6rem; }
+.dialogo { box-sizing: border-box; width: min(400px, calc(100vw - 32px)); }
+.dialogo .fila input { min-width: 0; width: 100%; }
+.dialogo .fila button { flex: none; white-space: nowrap; }

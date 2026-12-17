@@ -37,6 +37,7 @@ cargo fmt --manifest-path src-tauri/Cargo.toml
 - Textos de UI en español de Costa Rica, frases cortas, sin tecnicismos.
 - Mantener dependencias al mínimo; el instalador debe ser pequeño.
 - Permisos de Tauri (`capabilities/`) lo más restrictivos posible.
+- Versión: al cambiarla (o antes de crear un tag `vX.Y.Z`), actualizar las tres a la vez: `package.json`, `src-tauri/tauri.conf.json` y `src-tauri/Cargo.toml` (luego `cargo check` para refrescar `Cargo.lock`). El workflow de release falla si el tag no coincide con `tauri.conf.json`.
 
 ## Pendiente de investigar (no asumir)
 
