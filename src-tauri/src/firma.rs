@@ -1,6 +1,6 @@
 // Adaptado de KuantaSign (https://github.com/michaelilama/kuantasign), GPL-3.0-or-later,
 // a su vez derivado de Firmador (https://codeberg.org/firmador/firmador).
-//! Motor de firma de KuantaSign: PAdES (Firma Digital CR) con la tarjeta por PKCS#11.
+//! Motor de firma de SimpleSign: PAdES (Firma Digital CR) con la tarjeta por PKCS#11.
 //! Mismo formato que el Firmador (FirmadorPAdES.java). Ver la prueba en ../prueba-firma.
 #![allow(dead_code)]
 use anyhow::{anyhow, bail, Context, Result};
@@ -187,18 +187,6 @@ fn rect_redondo(x: f64, y: f64, w: f64, h: f64, r: [f64; 4]) -> String {
     )
 }
 
-/// Emblema de KuantaSign (círculo verde con pluma blanca) en un cuadro de `t` puntos con esquina en (x, y).
-fn emblema(x: f64, y: f64, t: f64) -> String {
-    // Se dibuja en un espacio de 100×100 con el eje Y hacia abajo (como el SVG del diseño).
-    let s = t / 100.0;
-    let mut c = format!("q {s:.4} 0 0 {:.4} {x:.2} {:.2} cm\n", -s, y + t);
-    c.push_str(&format!("0.071 0.588 0.369 rg {}f\n", circulo(50.0, 50.0, 46.0)));
-    c.push_str("1 1 1 rg 30 62 m 58 34 l 68 44 l 40 72 l 28 74 l h f\n");
-    c.push_str("61 31 m 66 26 l 69 23 73 23 76 26 c 79 29 l 82 32 82 36 79 39 c 74 44 l h f\n");
-    c.push_str("1 1 1 RG 4 w 1 J 26 80 m 74 80 l S\nQ\n");
-    c
-}
-
 /// "MICHAEL ADRIAN ILAMA ARAYA" → "Michael Adrian Ilama Araya".
 fn nombre_propio(n: &str) -> String {
     n.split_whitespace().map(|p| {
@@ -207,86 +195,36 @@ fn nombre_propio(n: &str) -> String {
     }).collect::<Vec<_>>().join(" ")
 }
 
-/// Sello visible (diseño «opción 3»): arriba quién firmó; abajo una franja con el logo de
-/// KuantaSign a la izquierda y, a la derecha, «Firma Digital Certificada · CA SINPE · Banco
-/// Central de Costa Rica» con el ícono de GAUDI. Todo escala con el tamaño del recuadro.
-fn apariencia(ancho: f64, alto: f64, nombre: &str, cedula: &str, fecha: &str) -> String {
-    let e = (ancho / 310.0).min(alto / 80.0);          // escala respecto del diseño (310×80)
-    let franja = (alto * 0.36).max(16.0 * e);
+/// Sello visible: recuadro blanco de bordes redondeados con tres líneas (quién firmó, nombre y
+/// fecha). Diseño de referencia 211×59 (hecho en Lienzo); todo escala con el tamaño del recuadro.
+fn apariencia(ancho: f64, alto: f64, nombre: &str, fecha: &str) -> String {
+    let e = (ancho / 211.0).min(alto / 59.0);
     let radio = 6.0 * e;
     let pad = 11.0 * e;
     let tinta = "0.078 0.125 0.102";
     let gris = "0.357 0.400 0.380";
-    let verde = "0.071 0.588 0.369";
-    let mut c = String::new();
+    let borde = "0.851 0.886 0.871";
+    let dato = format!("Fecha {fecha}");
+    let marco = rect_redondo(0.5, 0.5, ancho - 1.0, alto - 1.0, [radio; 4]);
+    let mut c = format!("q 1 1 1 rg {marco}f Q\nq {borde} RG {:.2} w {marco}S Q\n", 0.8 * e);
 
-    // Fondo blanco y franja verde clara abajo.
-    c.push_str(&format!("q 1 1 1 rg {}f Q\n", rect_redondo(0.5, 0.5, ancho - 1.0, alto - 1.0, [radio; 4])));
-    c.push_str(&format!("q 0.949 0.973 0.961 rg {}f Q\n", rect_redondo(0.5, 0.5, ancho - 1.0, franja, [radio, radio, 0.0, 0.0])));
-    c.push_str(&format!("q 0.851 0.886 0.871 RG {:.2} w 0.5 {franja:.2} m {:.2} {franja:.2} l S Q\n", 0.8 * e, ancho - 0.5));
-    c.push_str(&format!("q 0.851 0.886 0.871 RG {:.2} w {}S Q\n", 0.8 * e, rect_redondo(0.5, 0.5, ancho - 1.0, alto - 1.0, [radio; 4])));
-
-    // Arriba: quién firmó.
     let disponible = ancho - pad * 2.0;
-    let t_nombre = (13.5 * e).min(disponible / ancho_texto(nombre, true));
-    let t_dato = (8.8 * e).min(disponible / ancho_texto(&format!("C\u{e9}dula {cedula} \u{b7} {fecha}"), false));
     let t_et = 8.0 * e;
-    let alto_arriba = alto - franja;
-    let bloque = t_et + 2.0 * e + t_nombre + 3.0 * e + t_dato;
-    let mut y = franja + (alto_arriba + bloque) / 2.0 - t_et;
+    let t_nombre = (13.5 * e).min(disponible / ancho_texto(nombre, true));
+    let t_dato = (8.8 * e).min(disponible / ancho_texto(&dato, false));
+    // Distancias desde el borde superior (como en el diseño); la línea base queda ~0.8 del tamaño más abajo.
+    let y_et = alto - 8.0 * e - 0.8 * t_et;
+    let y_nombre = alto - 18.0 * e - 0.8 * t_nombre;
+    let y_dato = alto - 34.5 * e - 0.8 * t_dato;
     c.push_str("BT\n");
-    c.push_str(&format!("{gris} rg /Helv {t_et:.2} Tf 1 0 0 1 {pad:.2} {y:.2} Tm {} Tj\n", texto_pdf("Firmado digitalmente por")));
-    y -= t_nombre + 2.0 * e;
-    c.push_str(&format!("{tinta} rg /HelvB {t_nombre:.2} Tf 1 0 0 1 {pad:.2} {y:.2} Tm {} Tj\n", texto_pdf(nombre)));
-    y -= t_dato + 3.0 * e;
-    c.push_str(&format!("{tinta} rg /Helv {t_dato:.2} Tf 1 0 0 1 {pad:.2} {y:.2} Tm {} Tj\n", texto_pdf(&format!("C\u{e9}dula {cedula} \u{b7} {fecha}"))));
-    c.push_str("ET\n");
-
-    // Franja: logo KuantaSign a la izquierda.
-    let t_icono = (franja * 0.62).min(16.0 * e);
-    let y_icono = (franja - t_icono) / 2.0;
-    c.push_str(&emblema(pad, y_icono, t_icono));
-    let t_logo = (12.5 * e).min(franja * 0.5);
-    let x_logo = pad + t_icono + 5.0 * e;
-    let y_logo = (franja - t_logo * 0.72) / 2.0;
-    c.push_str(&format!("BT /HelvB {t_logo:.2} Tf {tinta} rg 1 0 0 1 {x_logo:.2} {y_logo:.2} Tm (Kuanta) Tj {verde} rg (Sign) Tj ET\n"));
-
-    // Franja: texto del BCCR alineado a la derecha y el ícono de GAUDI al final.
-    let t_gaudi = (franja * 0.74).min(20.0 * e);
-    let x_gaudi = ancho - pad - t_gaudi;
-    c.push_str(&format!("q {t_gaudi:.2} 0 0 {t_gaudi:.2} {x_gaudi:.2} {:.2} cm /Gaudi Do Q\n", (franja - t_gaudi) / 2.0));
-    let t_b = 7.6 * e;
-    let l1 = "Firma Digital Certificada";
-    let l2 = "CA SINPE \u{b7} Banco Central de Costa Rica";
-    let derecha = x_gaudi - 6.0 * e;
-    let yb = franja / 2.0;
-    c.push_str("BT\n");
-    c.push_str(&format!("{gris} rg /Helv {t_b:.2} Tf 1 0 0 1 {:.2} {:.2} Tm {} Tj\n", derecha - ancho_texto(l1, false) * t_b, yb + t_b * 0.15, texto_pdf(l1)));
-    c.push_str(&format!("1 0 0 1 {:.2} {:.2} Tm {} Tj\n", derecha - ancho_texto(l2, false) * t_b, yb - t_b * 1.05, texto_pdf(l2)));
+    c.push_str(&format!("{gris} rg /Helv {t_et:.2} Tf 1 0 0 1 {pad:.2} {y_et:.2} Tm {} Tj\n", texto_pdf("Firmado digitalmente por")));
+    c.push_str(&format!("{tinta} rg /HelvB {t_nombre:.2} Tf 1 0 0 1 {pad:.2} {y_nombre:.2} Tm {} Tj\n", texto_pdf(nombre)));
+    c.push_str(&format!("{tinta} rg /Helv {t_dato:.2} Tf 1 0 0 1 {pad:.2} {y_dato:.2} Tm {} Tj\n", texto_pdf(&dato)));
     c.push_str("ET\n");
     c
 }
 
-/// El ícono de GAUDI como imagen PDF: (diccionario+flujo RGB, diccionario+flujo de transparencia).
-fn imagen_gaudi() -> Result<(Vec<u8>, Vec<u8>, u32, u32)> {
-    use flate2::{write::ZlibEncoder, Compression};
-    use std::io::Write;
-    let dec = png::Decoder::new(&include_bytes!("../recursos/gaudi.png")[..]);
-    let mut lector = dec.read_info()?;
-    let mut buf = vec![0; lector.output_buffer_size()];
-    let info = lector.next_frame(&mut buf)?;
-    let (w, h) = (info.width, info.height);
-    let (mut rgb, mut alfa) = (Vec::with_capacity((w * h * 3) as usize), Vec::with_capacity((w * h) as usize));
-    match info.color_type {
-        png::ColorType::Rgba => for px in buf[..info.buffer_size()].chunks(4) { rgb.extend_from_slice(&px[..3]); alfa.push(px[3]); },
-        png::ColorType::Rgb => for px in buf[..info.buffer_size()].chunks(3) { rgb.extend_from_slice(px); alfa.push(255); },
-        o => bail!("ícono de GAUDI con formato no soportado: {o:?}"),
-    }
-    let comprimir = |d: &[u8]| -> Result<Vec<u8>> { let mut z = ZlibEncoder::new(Vec::new(), Compression::best()); z.write_all(d)?; Ok(z.finish()?) };
-    Ok((comprimir(&rgb)?, comprimir(&alfa)?, w, h))
-}
-
-fn preparar_pdf(original: &[u8], nombre: &str, cedula: &str, recuadro: Option<Recuadro>) -> Result<Preparado> {
+fn preparar_pdf(original: &[u8], nombre: &str, _cedula: &str, recuadro: Option<Recuadro>) -> Result<Preparado> {
     let doc = lopdf::Document::load_mem(original).context("No se pudo leer el PDF")?;
     let raiz_ref = doc.trailer.get(b"Root")?.as_reference()?;
     let mut catalogo = doc.get_object(raiz_ref)?.as_dict()?.clone();
@@ -296,7 +234,7 @@ fn preparar_pdf(original: &[u8], nombre: &str, cedula: &str, recuadro: Option<Re
     let mut pagina = doc.get_object(pagina_id)?.as_dict()?.clone();
 
     let base = doc.max_id + 1;
-    let (id_firma, id_campo, id_form, id_ap, id_img, id_alfa) = (base, base + 1, base + 2, base + 3, base + 4, base + 5);
+    let (id_firma, id_campo, id_form, id_ap) = (base, base + 1, base + 2, base + 3);
 
     let mut annots = match pagina.get(b"Annots") {
         Ok(lopdf::Object::Array(a)) => a.clone(),
@@ -323,20 +261,12 @@ fn preparar_pdf(original: &[u8], nombre: &str, cedula: &str, recuadro: Option<Re
         Some(r) => {
             let (ancho, alto) = ((r.x2 - r.x1).abs(), (r.y2 - r.y1).abs());
             let legible = nombre_propio(&nombre.split(',').find_map(|p| p.trim().strip_prefix("CN=")).unwrap_or(nombre).replace(" (FIRMA)", ""));
-            let fecha_vista = format!("{} (hora de Costa Rica)", ahora.format("%d/%m/%Y %H:%M"));
-            let ced = cedula.trim_start_matches("CPF-").trim_start_matches('0').to_string();
-            let flujo = apariencia(ancho, alto, &legible, &ced, &fecha_vista);
-            let (img, alfa, iw, ih) = imagen_gaudi()?;
-            let mut obj_img = format!("{id_img} 0 obj\n<< /Type /XObject /Subtype /Image /Width {iw} /Height {ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask {id_alfa} 0 R /Length {} >>\nstream\n", img.len()).into_bytes();
-            obj_img.extend_from_slice(&img); obj_img.extend_from_slice(b"\nendstream\nendobj\n");
-            let mut obj_alfa = format!("{id_alfa} 0 obj\n<< /Type /XObject /Subtype /Image /Width {iw} /Height {ih} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length {} >>\nstream\n", alfa.len()).into_bytes();
-            obj_alfa.extend_from_slice(&alfa); obj_alfa.extend_from_slice(b"\nendstream\nendobj\n");
-            offsets.push((id_img, original.len() + agregado.len())); agregado.extend_from_slice(&obj_img);
-            offsets.push((id_alfa, original.len() + agregado.len())); agregado.extend_from_slice(&obj_alfa);
-            escribir(id_ap, format!("<< /Type /XObject /Subtype /Form /BBox [0 0 {ancho:.2} {alto:.2}] /Resources << /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> /HelvB << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >> >> /XObject << /Gaudi {id_img} 0 R >> >> /Length {} >>\nstream\n{flujo}endstream", flujo.len()), &mut agregado, &mut offsets);
-            escribir(id_campo, format!("<< /Type /Annot /Subtype /Widget /FT /Sig /T (KuantaSign{id_firma}) /V {id_firma} 0 R /Rect [{:.2} {:.2} {:.2} {:.2}] /F 4 /AP << /N {id_ap} 0 R >> /P {} {} R >>", r.x1.min(r.x2), r.y1.min(r.y2), r.x1.max(r.x2), r.y1.max(r.y2), pagina_id.0, pagina_id.1), &mut agregado, &mut offsets);
+            let fecha_vista = ahora.format("%d/%m/%Y %H:%M").to_string();
+            let flujo = apariencia(ancho, alto, &legible, &fecha_vista);
+            escribir(id_ap, format!("<< /Type /XObject /Subtype /Form /BBox [0 0 {ancho:.2} {alto:.2}] /Resources << /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> /HelvB << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >> >> >> /Length {} >>\nstream\n{flujo}endstream", flujo.len()), &mut agregado, &mut offsets);
+            escribir(id_campo, format!("<< /Type /Annot /Subtype /Widget /FT /Sig /T (SimpleSign{id_firma}) /V {id_firma} 0 R /Rect [{:.2} {:.2} {:.2} {:.2}] /F 4 /AP << /N {id_ap} 0 R >> /P {} {} R >>", r.x1.min(r.x2), r.y1.min(r.y2), r.x1.max(r.x2), r.y1.max(r.y2), pagina_id.0, pagina_id.1), &mut agregado, &mut offsets);
         }
-        None => escribir(id_campo, format!("<< /Type /Annot /Subtype /Widget /FT /Sig /T (KuantaSign{id_firma}) /V {id_firma} 0 R /Rect [0 0 0 0] /F 132 /P {} {} R >>", pagina_id.0, pagina_id.1), &mut agregado, &mut offsets),
+        None => escribir(id_campo, format!("<< /Type /Annot /Subtype /Widget /FT /Sig /T (SimpleSign{id_firma}) /V {id_firma} 0 R /Rect [0 0 0 0] /F 132 /P {} {} R >>", pagina_id.0, pagina_id.1), &mut agregado, &mut offsets),
     }
     escribir(id_form, format!("<< /Fields [{id_campo} 0 R] /SigFlags 3 >>"), &mut agregado, &mut offsets);
     escribir(pagina_id.0, dict_a_texto(&pagina), &mut agregado, &mut offsets);
@@ -348,7 +278,7 @@ fn preparar_pdf(original: &[u8], nombre: &str, cedula: &str, recuadro: Option<Re
     agregado.extend_from_slice(b"xref\n");
     for (id, off) in &offsets { agregado.extend_from_slice(format!("{id} 1\n{off:010} 00000 n \n").as_bytes()); }
     let prev = encontrar_startxref(original)?;
-    let mut trailer = format!("trailer\n<< /Size {} /Root {} {} R /Prev {prev}", id_alfa + 1, raiz_ref.0, raiz_ref.1);
+    let mut trailer = format!("trailer\n<< /Size {} /Root {} {} R /Prev {prev}", id_ap + 1, raiz_ref.0, raiz_ref.1);
     if let Ok(info) = doc.trailer.get(b"Info") { trailer.push_str(&format!(" /Info {}", objeto_a_texto(info))); }
     if let Ok(idd) = doc.trailer.get(b"ID") { trailer.push_str(&format!(" /ID {}", objeto_a_texto(idd))); }
     trailer.push_str(" >>\n");
@@ -521,4 +451,33 @@ pub fn firmar_pdf(original: &[u8], recuadro: Option<Recuadro>, pin: &str) -> Res
     // Validación a largo plazo (cadenas completas + no revocación). La política oficial la exige:
     // si no se puede completar, no se entrega un documento a medias.
     crate::ltv::agregar(&p.bytes).context("No se pudo completar la validación a largo plazo (¿hay conexión a internet?). El documento no se firmó")
+}
+
+#[cfg(test)]
+mod pruebas_sello {
+    use super::*;
+
+    /// Genera un PDF con el sello visible (sin firmar) en la ruta de SELLO_PRUEBA, para revisarlo a ojo.
+    #[test]
+    fn sello_visible() {
+        use lopdf::{Dictionary, Document, Object};
+        let mut doc = Document::with_version("1.5");
+        let paginas = doc.new_object_id();
+        let mut d = Dictionary::new();
+        d.set("Type", "Page"); d.set("Parent", paginas);
+        d.set("MediaBox", vec![0.into(), 0.into(), 400.into(), 200.into()]);
+        let pagina = doc.add_object(d);
+        let mut d = Dictionary::new();
+        d.set("Type", "Pages"); d.set("Kids", vec![pagina.into()]); d.set("Count", 1);
+        doc.objects.insert(paginas, Object::Dictionary(d));
+        let mut d = Dictionary::new();
+        d.set("Type", "Catalog"); d.set("Pages", paginas);
+        let raiz = doc.add_object(d);
+        doc.trailer.set("Root", raiz);
+        let mut bytes = vec![];
+        doc.save_to(&mut bytes).unwrap();
+        let rec = Recuadro { pagina: 1, x1: 20.0, y1: 60.0, x2: 231.0, y2: 119.0 };
+        let p = preparar_pdf(&bytes, "CN=NOMBRE APELLIDO APELLIDO (FIRMA),SERIALNUMBER=CPF-01-2345-6789", "x", Some(rec)).unwrap();
+        if let Ok(ruta) = std::env::var("SELLO_PRUEBA") { std::fs::write(ruta, p.bytes).unwrap(); }
+    }
 }

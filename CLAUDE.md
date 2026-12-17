@@ -23,11 +23,11 @@ cargo fmt --manifest-path src-tauri/Cargo.toml
 
 ## Estructura del motor de firma
 
-`src-tauri/src/firma.rs` (firma PAdES por PKCS#11 + sello de tiempo SINPE; API: `titular()`, `firmar_pdf(pdf, recuadro, pin)`) y `ltv.rs` (DSS con OCSP/CRL), adaptados de KuantaSign. Certificados y `gaudi.png` en `src-tauri/recursos/`. Compilan pero **no se han probado con una tarjeta real**; el único test (`ltv_sobre_pdf`) está `#[ignore]`. Falta: comandos Tauri que los expongan y la interfaz.
+`src-tauri/src/firma.rs` (sello visible de 3 líneas diseñado en Lienzo, sin logos; firma PAdES por PKCS#11 + sello de tiempo SINPE; API: `titular()`, `firmar_pdf(pdf, recuadro, pin)`) y `ltv.rs` (DSS con OCSP/CRL), adaptados de KuantaSign. Certificados de la jerarquía nacional en `src-tauri/recursos/`. Compilan pero **no se han probado con una tarjeta real**; el único test (`ltv_sobre_pdf`) está `#[ignore]`. Comandos Tauri en `lib.rs`: `leer_pdf`, `titular`, `firmar`, `leer_config`, `guardar_config`, `config_por_defecto`. Si falla la validación a largo plazo (LTV) no se firma. Ícono de la app y sello diseñados en el proyecto «SimpleSign – sello visible y logos» de Lienzo.
 
 ## Configuración
 
-`src-tauri/src/config.rs`: `config.json` en la carpeta de configuración de la app (la crea sola con valores por defecto). Campos: `servidor_sellado_tiempo` (por defecto la TSA del SINPE; debe ser de la jerarquía nacional) y `controlador_tarjeta` (ruta PKCS#11; vacío = autodetectar). Comando `carpeta_config` devuelve la carpeta. Pendiente: botón en la UI para abrirla.
+`src-tauri/src/config.rs`: `config.json` en la carpeta de configuración de la app (la crea sola con valores por defecto). Campos: `servidor_sellado_tiempo` (por defecto la TSA del SINPE; debe ser de la jerarquía nacional) y `controlador_tarjeta` (ruta PKCS#11; vacío = autodetectar). Se edita desde la pantalla «Ajustes» de la app (validada, se aplica sin reiniciar).
 
 ## Reglas
 
