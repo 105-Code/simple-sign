@@ -1,0 +1,24 @@
+:root { font-family: system-ui, sans-serif; color: #1c2430; background: #eef1f5; }
+body { margin: 0; }
+button { font: inherit; padding: 10px 18px; border-radius: 8px; border: 1px solid #b8c1cc; background: #fff; cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+button.principal { background: #1d5fd1; border-color: #1d5fd1; color: #fff; font-weight: 600; }
+button.grande { font-size: 1.3rem; padding: 18px 40px; background: #1d5fd1; border-color: #1d5fd1; color: #fff; }
+.inicio { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+.inicio h1 { margin: 0; font-size: 2.4rem; }
+.visor header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 10px 20px; background: #fff; border-bottom: 1px solid #d5dbe3; }
+.paginas { display: flex; align-items: center; gap: 12px; }
+.ayuda, .exito, .error { margin: 12px 20px 0; text-align: center; }
+.exito { color: #12692e; } .error { color: #b3261e; }
+.hoja { display: flex; justify-content: center; padding: 16px 20px 40px; }
+.pagina { position: relative; cursor: crosshair; box-shadow: 0 2px 12px rgba(0,0,0,.2); touch-action: none; line-height: 0; }
+.caja { position: absolute; border: 2px solid #1d5fd1; background: rgba(29,95,209,.15); pointer-events: none; }
+.fondo { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 5; }
+.dialogo { background: #fff; padding: 28px; border-radius: 14px; width: 340px; display: flex; flex-direction: column; gap: 12px; }
+.dialogo h2 { margin: 0; font-size: 1.25rem; } .dialogo p { margin: 0; }
+.dialogo input { font-size: 1.2rem; padding: 10px; border: 1px solid #b8c1cc; border-radius: 8px; }
+.botones { display: flex; justify-content: flex-end; gap: 10px; }
+.dialogo.ancho { width: 520px; }
+.dialogo label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.dialogo label small { font-weight: 400; color: #5b6676; }
+button.enlace { background: none; border: none; color: #1d5fd1; text-decoration: underline; }
