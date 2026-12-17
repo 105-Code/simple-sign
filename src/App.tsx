@@ -10,7 +10,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 type Caja = { x1: number; y1: number; x2: number; y2: number }; // píxeles sobre la página mostrada
 const ESCALA = 1.4;
 
-type Config = { servidor_sellado_tiempo: string; controlador_tarjeta: string };
+type Config = { servidor_sellado_tiempo: string; controlador_tarjeta: string; logo: string; telefono: string; sitio_web: string };
 
 function Ajustes({ cerrar }: { cerrar: () => void }) {
   const [cfg, setCfg] = useState<Config | null>(null);
@@ -23,6 +23,29 @@ function Ajustes({ cerrar }: { cerrar: () => void }) {
     if (!cfg) return;
     try { await invoke("guardar_config", { nueva: cfg }); setError(null); setGuardado(true); setTimeout(cerrar, 700); }
     catch (e) { setError(String(e)); }
+  }
+  const vista = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (!cfg) return;
+    let cancelado = false;
+    const t = setTimeout(async () => {
+      try {
+        const bytes = await invoke<ArrayBuffer>("previsualizar_sello", { cfg });
+        const d = await pdfjs.getDocument({ data: new Uint8Array(bytes) }).promise;
+        const p = await d.getPage(1);
+        const v = p.getViewport({ scale: 2 * (window.devicePixelRatio || 1) });
+        const c = vista.current;
+        if (cancelado || !c) return;
+        c.width = v.width; c.height = v.height;
+        await p.render({ canvasContext: c.getContext("2d")!, viewport: v, canvas: c }).promise;
+      } catch { /* la vista previa es solo de ayuda */ }
+    }, 250);
+    return () => { cancelado = true; clearTimeout(t); };
+  }, [cfg?.logo, cfg?.telefono, cfg?.sitio_web]);
+
+  async function elegirLogo() {
+    const r = await open({ multiple: false, filters: [{ name: "Imagen PNG", extensions: ["png"] }] });
+    if (typeof r === "string" && cfg) setCfg({ ...cfg, logo: r });
   }
   async function restaurar() { setCfg(await invoke<Config>("config_por_defecto")); setGuardado(false); }
   if (!cfg) return null;
@@ -37,6 +60,23 @@ function Ajustes({ cerrar }: { cerrar: () => void }) {
         <label>Controlador de la tarjeta <small>(déjelo vacío para que se detecte solo)</small>
           <input value={cfg.controlador_tarjeta} onChange={e => setCfg({ ...cfg, controlador_tarjeta: e.target.value })} />
         </label>
+        <label>Logo en la firma <small>(opcional, imagen PNG)</small>
+          <div className="fila">
+            <input readOnly value={cfg.logo} placeholder="Sin logo" />
+            <button type="button" onClick={elegirLogo}>Elegir…</button>
+            {cfg.logo && <button type="button" onClick={() => setCfg({ ...cfg, logo: "" })}>Quitar</button>}
+          </div>
+        </label>
+        <label>Teléfono en la firma <small>(opcional)</small>
+          <input value={cfg.telefono} onChange={e => setCfg({ ...cfg, telefono: e.target.value })} />
+        </label>
+        <label>Página web en la firma <small>(opcional)</small>
+          <input value={cfg.sitio_web} onChange={e => setCfg({ ...cfg, sitio_web: e.target.value })} />
+        </label>
+        <div className="vista-sello">
+          <small>Así se verá la firma</small>
+          <canvas ref={vista} />
+        </div>
         {error && <p className="error">{error}</p>}
         {guardado && <p className="exito">✔ Guardado</p>}
         <div className="botones">

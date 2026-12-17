@@ -22,3 +22,9 @@ button.grande { font-size: 1.3rem; padding: 18px 40px; background: #1d5fd1; bord
 .dialogo label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
 .dialogo label small { font-weight: 400; color: #5b6676; }
 button.enlace { background: none; border: none; color: #1d5fd1; text-decoration: underline; }
+
+.dialogo .fila { display: flex; gap: 8px; }
+.dialogo .fila input { flex: 1; }
+.vista-sello { display: flex; flex-direction: column; gap: 6px; }
+.vista-sello small { color: #5b6676; }
+.vista-sello canvas { width: 422px; max-width: 100%; border: 1px dashed #c4cbd4; border-radius: 6px; background: #f3f5f7; padding: 8px; box-sizing: content-box; align-self: flex-start; }

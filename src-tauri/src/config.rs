@@ -13,11 +13,15 @@ pub struct Config {
     pub servidor_sellado_tiempo: String,
     /// Ruta al controlador PKCS#11 de la tarjeta. Vacío = buscarlo automáticamente.
     pub controlador_tarjeta: String,
+    /// Opcionales para el sello visible. Vacío = no se muestran.
+    pub logo: String,
+    pub telefono: String,
+    pub sitio_web: String,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { servidor_sellado_tiempo: TSA_POR_DEFECTO.into(), controlador_tarjeta: String::new() }
+        Self { servidor_sellado_tiempo: TSA_POR_DEFECTO.into(), controlador_tarjeta: String::new(), logo: String::new(), telefono: String::new(), sitio_web: String::new() }
     }
 }
 
@@ -53,6 +57,12 @@ pub fn actual() -> Config {
 pub fn guardar(mut nueva: Config) -> Result<(), String> {
     nueva.servidor_sellado_tiempo = nueva.servidor_sellado_tiempo.trim().to_string();
     nueva.controlador_tarjeta = nueva.controlador_tarjeta.trim().to_string();
+    nueva.logo = nueva.logo.trim().to_string();
+    nueva.telefono = nueva.telefono.trim().to_string();
+    nueva.sitio_web = nueva.sitio_web.trim().to_string();
+    if !nueva.logo.is_empty() {
+        crate::firma::cargar_logo(&nueva.logo).map_err(|e| format!("{e:#}"))?;
+    }
     let url = &nueva.servidor_sellado_tiempo;
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err("La dirección del servidor de sello de tiempo debe empezar con http:// o https://".into());

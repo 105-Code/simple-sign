@@ -18,6 +18,12 @@ fn leer_config() -> config::Config { config::actual() }
 #[tauri::command]
 fn guardar_config(nueva: config::Config) -> Result<(), String> { config::guardar(nueva) }
 
+/// PDF con el sello de ejemplo según los ajustes (aún sin guardar) para mostrar la vista previa.
+#[tauri::command]
+fn previsualizar_sello(cfg: config::Config) -> Result<Response, String> {
+    firma::previsualizar(&cfg).map(Response::new).map_err(|e| format!("{e:#}"))
+}
+
 #[tauri::command]
 fn config_por_defecto() -> config::Config { config::Config::default() }
 
@@ -56,7 +62,7 @@ pub fn run() {
             eprintln!("Configuración: {}", archivo.display());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![leer_pdf, titular, firmar, leer_config, guardar_config, config_por_defecto])
+        .invoke_handler(tauri::generate_handler![leer_pdf, titular, firmar, leer_config, guardar_config, config_por_defecto, previsualizar_sello])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
