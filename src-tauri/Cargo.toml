@@ -1,6 +1,6 @@
 [package]
 name = "simple-sign"
-version = "0.1.0"
+version = "1.1.0"
 description = "Firma PDFs con la firma digital de Costa Rica"
 license = "GPL-3.0-or-later"
 authors = ["you"]
