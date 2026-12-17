@@ -1,4 +1,4 @@
-# Compila los instaladores de SimpleSign (Windows y macOS) y los publica en una versión
+# Compila el instalador de SimpleSign (Windows) y lo publica en una versión
 # (release) de GitHub con notas generadas a partir de los commits desde el tag anterior.
 # Se dispara al subir un tag vX.Y.Z que apunte a un commit de main.
 # Adaptado del workflow «instaladores.yml» de KuantaSign.
@@ -39,10 +39,6 @@ jobs:
             args: --bundles nsis
             origen: src-tauri/target/release/bundle/nsis/*.exe
             nombre: SimpleSign-Windows.exe
-          - so: macos-latest
-            args: --target universal-apple-darwin --bundles dmg
-            origen: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
-            nombre: SimpleSign-Mac.dmg
     runs-on: ${{ matrix.so }}
     steps:
       - uses: actions/checkout@v4
@@ -52,8 +48,6 @@ jobs:
           node-version: 22
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.so == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
       - run: pnpm install --frozen-lockfile
@@ -88,7 +82,6 @@ jobs:
             echo "## Descargas"
             echo
             echo "- Windows: \`SimpleSign-Windows.exe\`"
-            echo "- macOS (Intel y Apple Silicon): \`SimpleSign-Mac.dmg\`"
           } > notas.md
       - name: Publicar
         env:
