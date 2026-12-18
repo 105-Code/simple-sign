@@ -1,94 +1,93 @@
 # SimpleSign
 
-Free, open-source desktop app for signing PDF documents with the **Costa Rican digital signature** (Firma Digital, BCCR / GAUDI). Open a PDF, draw where the signature goes, enter your card PIN, and get a signed PDF. No jargon, no accounts, no cloud.
+Programa de escritorio gratuito y de código abierto para firmar PDFs con la **firma digital de Costa Rica** (Firma Digital, BCCR / GAUDI). Se abre el PDF, se dibuja dónde va la firma, se escribe el PIN de la tarjeta y se obtiene el PDF firmado. Sin jerga, sin cuentas, sin nube.
 
-> 🇨🇷 **En español:** programa de escritorio para firmar PDFs con la firma digital de Costa Rica. Se abre el documento, se marca dónde va la firma, se escribe el PIN y listo. La interfaz está en español.
+![Ventana principal](docs/screenshots/visor.png)
 
-![Main window](docs/screenshots/visor.png)
+## Por qué
 
-## Why
+Abogados y otros profesionales en Costa Rica deben firmar PDFs con su tarjeta nacional. Las herramientas existentes son pesadas o confusas para quien no es técnico. SimpleSign es un visor mínimo, al estilo Acrobat Reader, hecho para una sola tarea, con una guía paso a paso y mensajes de error en lenguaje sencillo.
 
-Lawyers and other professionals in Costa Rica must sign PDFs with their national smart card. The existing tools are heavy or confusing for non-technical people. SimpleSign is a minimal, Acrobat-Reader-style viewer built for exactly one task, with a step-by-step guide and plain-language error messages.
+## Características
 
-## Features
+- **Formato oficial:** PAdES-LTV, como exige la *Política de Formatos Oficiales* de Costa Rica (La Gaceta 95, 2013). Cada firma incluye un sello de tiempo de la TSA nacional (SINPE) y datos de revocación (OCSP/CRL) incrustados, así que se puede validar incluso años después.
+- **Sello visible** con el nombre del firmante y la fecha, en el lugar que se dibuje. El recuadro conserva las proporciones del sello, así que nunca se deforma.
+- **Logo, teléfono y sitio web opcionales** en el sello, con vista previa en Ajustes.
+- **Privado por diseño:** la clave privada nunca sale de la tarjeta ni se guarda en disco. El PIN, los certificados y el contenido de los documentos nunca se registran. Sin telemetría.
+- **Errores claros:** PIN incorrecto, tarjeta ausente, falta de internet y problemas similares se explican en español sencillo, con un detalle técnico plegable para soporte.
+- **Se conservan las firmas anteriores** del documento al firmar de nuevo.
+- **Instalador pequeño**, pocas dependencias, licencia GPL.
 
-- **Official format:** PAdES-LTV, as required by Costa Rica's *Política de Formatos Oficiales* (La Gaceta 95, 2013). Each signature includes a trusted timestamp from the national TSA (SINPE) and embedded revocation data (OCSP/CRL), so it can still be validated years later.
-- **Visible stamp** with the signer's name and date, placed wherever you draw it. The box keeps the stamp's proportions so it is never distorted.
-- **Optional logo, phone number and website** in the stamp, with a live preview in Settings.
-- **Private by design:** the private key never leaves the smart card and is never written to disk. The PIN, certificates and document contents are never logged. No telemetry.
-- **Friendly errors:** wrong PIN, missing card, no internet and similar problems are explained in plain Spanish, with a collapsible technical detail for support.
-- **Small installer**, minimal dependencies, GPL licensed.
+## Cómo funciona
 
-## How it works
+1. **Abrir** un PDF. Se muestra con [`pdfjs-dist`](https://github.com/mozilla/pdf.js).
+2. **Arrastrar** un recuadro en la página donde irá la firma.
+3. **Presionar «Firmar»** y escribir el PIN de la tarjeta.
+4. El motor en Rust entonces:
+   1. Agrega al PDF, como actualización incremental, un campo de firma y la apariencia del sello.
+   2. Calcula el hash del documento (SHA-256) y hace que la **tarjeta lo firme por PKCS#11** (RSA PKCS#1 v1.5), construyendo una firma CAdES separada.
+   3. Pide un **sello de tiempo** a la TSA del SINPE y lo incrusta en la firma.
+   4. Agrega un **diccionario DSS** (cadenas de certificados y respuestas OCSP/CRL) para la validación a largo plazo. Si este paso falla, el documento **no** se firma, como exige la política oficial.
+5. El resultado se guarda junto al original como `<nombre> (firmado).pdf`. El original nunca se modifica.
 
-1. **Open** a PDF. It is rendered with [`pdfjs-dist`](https://github.com/mozilla/pdf.js).
-2. **Drag** a box on the page where the signature should go.
-3. **Press "Firmar"** and enter the card PIN.
-4. The Rust backend then:
-   1. Appends a signature field and the stamp's appearance to the PDF as an incremental update.
-   2. Hashes the document (SHA-256) and has the **card sign it through PKCS#11** (RSA PKCS#1 v1.5), building a CAdES detached signature.
-   3. Requests a **timestamp** from the SINPE TSA and embeds it in the signature.
-   4. Appends a **DSS dictionary** (certificate chains plus OCSP/CRL responses) for long-term validation. If this step fails, the document is **not** signed, as the official policy requires.
-5. The result is saved next to the original as `<name> (firmado).pdf`. The original is never modified.
+La lógica de firma vive en Rust (`src-tauri/src/`), nunca en el frontend:
 
-Signing logic lives in Rust (`src-tauri/src/`), never in the frontend:
+| Archivo | Función |
+|---------|---------|
+| `firma.rs` | Sello visible, sesión PKCS#11, firma CMS/CAdES, sello de tiempo |
+| `ltv.rs` | Datos de validación a largo plazo (DSS con OCSP/CRL) |
+| `config.rs` | Lectura, escritura y validación de `config.json` |
+| `lib.rs` | Comandos de Tauri que usa la interfaz |
+| `src/App.tsx` | Toda la interfaz (visor, diálogo del PIN, Ajustes) |
 
-| File | Role |
-|------|------|
-| `firma.rs` | Visible stamp, PKCS#11 session, CMS/CAdES signature, timestamp |
-| `ltv.rs` | Long-term validation data (DSS with OCSP/CRL) |
-| `config.rs` | `config.json` read/write and validation |
-| `lib.rs` | Tauri commands exposed to the UI |
-| `src/App.tsx` | The whole UI (viewer, PIN dialog, Settings) |
+## Requisitos
 
-## Requirements
-
-- Windows (the released installer). The code is cross-platform, but macOS builds are not currently part of the release pipeline.
-- A Costa Rican **Firma Digital smart card** and a card reader.
-- The official **PKCS#11 middleware** installed (IDEMIA / Athena). SimpleSign looks for it in the usual places:
+- Windows (el instalador publicado). El código es multiplataforma, pero las compilaciones para macOS no forman parte del proceso de publicación.
+- Una **tarjeta de Firma Digital** de Costa Rica y un lector de tarjetas.
+- El **middleware PKCS#11** oficial instalado (IDEMIA / Athena). SimpleSign lo busca en los lugares habituales:
   - Windows: `C:\Windows\System32\idoPKCS.dll`, `C:\Program Files\Smart Card Middleware\bin\idoPKCS.dll`, `asepkcs.dll`
   - macOS: `/Library/SCMiddleware/libidop11.dylib`, `/Library/Application Support/Athena/libASEP11.dylib`
-- Internet access when signing (timestamp and revocation checks).
+- Acceso a internet al firmar (sello de tiempo y revisión de revocación).
 
-## Settings
+## Ajustes
 
-Open **Ajustes** in the app. Values are validated and applied immediately, with no restart. They are stored in `config.json` in the app's configuration folder, which is created automatically with working defaults.
+Se abren con **Ajustes** en la app. Los valores se validan y se aplican de inmediato, sin reiniciar. Se guardan en `config.json` en la carpeta de configuración de la app, que se crea sola con valores que funcionan.
 
-| Setting | Default | Notes |
-|---------|---------|-------|
-| Timestamp server | SINPE TSA (`http://tsa.sinpe.fi.cr/tsaHttp/`) | Must belong to the national hierarchy to comply with the policy |
-| Card driver | empty (auto-detect) | Path to the PKCS#11 library |
-| Logo | none | PNG only, max 200 KB and 400×400 px |
-| Phone / Website | empty | Shown on an extra line of the stamp |
+| Ajuste | Por defecto | Notas |
+|--------|-------------|-------|
+| Servidor de sello de tiempo | TSA del SINPE (`http://tsa.sinpe.fi.cr/tsaHttp/`) | Debe ser de la jerarquía nacional para cumplir la política |
+| Controlador de la tarjeta | vacío (autodetectar) | Ruta de la biblioteca PKCS#11 |
+| Logo | ninguno | Solo PNG, máx. 200 KB y 400×400 px |
+| Teléfono / Sitio web | vacío | Se muestran en una línea extra del sello |
 
-![Settings](docs/screenshots/ajustes.png)
+![Ajustes](docs/screenshots/ajustes.png)
 
-## Development
+## Desarrollo
 
-Requires [Rust](https://rustup.rs), Node.js 22 and [pnpm](https://pnpm.io).
+Requiere [Rust](https://rustup.rs), Node.js 22 y [pnpm](https://pnpm.io).
 
 ```bash
 pnpm install
-pnpm tauri dev      # run in development, no install needed
-pnpm tauri build    # build the installer for your OS
+pnpm tauri dev      # ejecutar en desarrollo, sin instalar
+pnpm tauri build    # generar el instalador del sistema actual
 
 cargo check  --manifest-path src-tauri/Cargo.toml
 cargo clippy --manifest-path src-tauri/Cargo.toml
 cargo fmt    --manifest-path src-tauri/Cargo.toml
 ```
 
-**Releases:** pushing a tag `vX.Y.Z` builds the Windows installer in GitHub Actions and publishes it. The tag must match the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, or the workflow fails.
+**Publicación:** al subir un tag `vX.Y.Z`, GitHub Actions compila el instalador de Windows y lo publica. El tag debe coincidir con la versión de `package.json`, `src-tauri/tauri.conf.json` y `src-tauri/Cargo.toml`, o el workflow falla.
 
-## Status
+**Microsoft Store:** el mismo workflow genera además un paquete `.msix` (manifiesto en `src-tauri/msix/`), disponible como artefacto de la ejecución para subirlo a Partner Center. La Store lo firma, así que no se incluye en la release de GitHub.
 
-The signing engine compiles and its logic follows the official policy, but **it has not yet been tested end to end with a real smart card**. Treat early releases as beta and verify signed documents in a validator before relying on them. Reports are very welcome.
+## Privacidad
 
-## Privacy
+Política completa: [PRIVACIDAD.md](PRIVACIDAD.md).
 
-- The private key stays on the card.
-- Nothing about your PIN, certificates or documents is stored or logged.
-- The only network requests go to the national timestamp server and to certificate revocation services, which are required for a valid long-term signature.
+- La clave privada se queda en la tarjeta.
+- Nada del PIN, los certificados ni los documentos se guarda ni se registra.
+- Las únicas conexiones de red van al servidor nacional de sello de tiempo y a los servicios de revocación de certificados, necesarios para una firma válida a largo plazo.
 
-## Credits and license
+## Créditos y licencia
 
-GPL-3.0-or-later (see [LICENSE](LICENSE)). The signing engine is adapted from [KuantaSign](https://github.com/michaelilama/kuantasign), itself derived from [Firmador](https://codeberg.org/firmador/firmador), and keeps their attribution and license notices.
+GPL-3.0-or-later (ver [LICENSE](LICENSE)). El motor de firma está adaptado de [KuantaSign](https://github.com/michaelilama/kuantasign), derivado a su vez de [Firmador](https://codeberg.org/firmador/firmador), y conserva sus avisos de autoría y licencia.

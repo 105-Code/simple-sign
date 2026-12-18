@@ -17,9 +17,13 @@ foreach ($l in 'StoreLogo', 'Square44x44Logo', 'Square150x150Logo') {
   Copy-Item (Join-Path $raiz "icons/$l.png") "$stage/Assets"
 }
 $manifiesto = (Get-Content (Join-Path $PSScriptRoot 'AppxManifest.xml') -Raw) `
-  -replace '(?<=\sVersion=")[^"]+', "$version.0"
+  -replace '(?s)(?<=<Identity[^>]*\sVersion=")[^"]+', "$version.0"
 # UTF-8 sin BOM: makeappx es estricto con la declaración XML.
 [IO.File]::WriteAllText("$stage/AppxManifest.xml", $manifiesto, (New-Object Text.UTF8Encoding($false)))
+
+# Diagnóstico: primeros bytes del manifiesto que recibe makeappx (BOM, codificación, saltos de línea).
+$bytes = [IO.File]::ReadAllBytes("$stage/AppxManifest.xml")
+Write-Host ('Manifiesto, primeros bytes: ' + (($bytes[0..40] | ForEach-Object { $_.ToString('X2') }) -join ' '))
 
 $makeappx = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe' |
   Sort-Object FullName | Select-Object -Last 1
