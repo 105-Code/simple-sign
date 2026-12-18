@@ -60,6 +60,14 @@ jobs:
         with:
           name: ${{ matrix.nombre }}
           path: ${{ matrix.nombre }}
+      # Paquete para Microsoft Store (la Store lo firma; no va en la release de GitHub).
+      - name: Empaquetar MSIX
+        shell: pwsh
+        run: ./src-tauri/msix/empaquetar.ps1 -Salida SimpleSign-Windows.msix
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SimpleSign-Store-msix
+          path: SimpleSign-Windows.msix
 
   # Se publica solo cuando están todos los instaladores.
   publicar:
@@ -69,7 +77,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: actions/download-artifact@v4
-        with: { path: instaladores, merge-multiple: true }
+        with: { path: instaladores, pattern: 'SimpleSign-Windows.exe', merge-multiple: true }
       - name: Notas de la versión
         run: |
           ANTERIOR=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^" 2>/dev/null || true)

@@ -30,3 +30,11 @@ jobs:
           name: SimpleSign-Windows-prueba
           path: src-tauri/target/release/bundle/nsis/*.exe
           retention-days: 7
+      - name: Empaquetar MSIX
+        shell: pwsh
+        run: ./src-tauri/msix/empaquetar.ps1 -Salida SimpleSign-Windows.msix
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SimpleSign-Store-msix-prueba
+          path: SimpleSign-Windows.msix
+          retention-days: 7
