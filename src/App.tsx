@@ -4,127 +4,16 @@ import { open } from "@tauri-apps/plugin-dialog";
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "./App.css";
+import { explicar, type Problema } from "./errores";
+import { Aviso } from "./componentes/Aviso";
+import { Check } from "./componentes/Check";
+import { Ajustes } from "./componentes/Ajustes";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 type Caja = { x1: number; y1: number; x2: number; y2: number }; // píxeles sobre la página mostrada
 const ESCALA = 1.4;
 const RAZON = 211 / 59; // proporción del sello (ancho/alto)
-
-type Config = { servidor_sellado_tiempo: string; controlador_tarjeta: string; logo: string; telefono: string; sitio_web: string };
-
-type Problema = { titulo: string; ayuda: string; detalle: string };
-
-/** Traduce los errores técnicos del motor de firma a frases que cualquier persona entienda. */
-function explicar(e: unknown): Problema {
-  const t = String(e);
-  const caso = (titulo: string, ayuda: string): Problema => ({ titulo, ayuda, detalle: t });
-  if (/PIN incorrecto/i.test(t)) return caso("El PIN no es correcto.", "Revise que escribió bien el PIN. Si se equivoca varias veces seguidas, la tarjeta se bloquea.");
-  if (/bloqueada/i.test(t)) return caso("La tarjeta está bloqueada.", "Se escribió mal el PIN demasiadas veces. Debe desbloquearla con la entidad que se la entregó.");
-  if (/tarjeta en el lector|Inserte la tarjeta/i.test(t)) return caso("No encontramos su tarjeta.", "Inserte la tarjeta en el lector, espere unos segundos e intente de nuevo.");
-  if (/controlador de la tarjeta/i.test(t)) return caso("Falta el programa de la tarjeta.", "Instale el controlador de Firma Digital de su tarjeta y vuelva a intentarlo.");
-  if (/sello de tiempo|largo plazo|conexi[oó]n/i.test(t)) return caso("No hay conexión con el servidor de firma.", "Revise su internet e intente de nuevo. El documento no se firmó.");
-  if (/No se pudo (abrir|leer) el (PDF|archivo)/i.test(t)) return caso("No se pudo abrir el documento.", "Verifique que sea un PDF válido y que no esté abierto en otro programa.");
-  return caso("No se pudo firmar el documento.", "Intente de nuevo. Si sigue igual, comuníquese con soporte y muéstreles el detalle.");
-}
-
-function Aviso({ p, tipo = "error" }: { p: Problema; tipo?: "error" }) {
-  return (
-    <div className={tipo} role="alert">
-      <strong>{p.titulo}</strong>
-      <span>{p.ayuda}</span>
-      <details><summary>Detalle para soporte</summary><code>{p.detalle}</code></details>
-    </div>
-  );
-}
-
-const Check = () => (
-  <svg className="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-);
-
-function Ajustes({ cerrar }: { cerrar: () => void }) {
-  const [cfg, setCfg] = useState<Config | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [guardado, setGuardado] = useState(false);
-
-  useEffect(() => { invoke<Config>("leer_config").then(setCfg); }, []);
-
-  async function guardar() {
-    if (!cfg) return;
-    try { await invoke("guardar_config", { nueva: cfg }); setError(null); setGuardado(true); setTimeout(cerrar, 700); }
-    catch (e) { setError(String(e)); }
-  }
-  const vista = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    if (!cfg) return;
-    let cancelado = false;
-    const t = setTimeout(async () => {
-      try {
-        const bytes = await invoke<ArrayBuffer>("previsualizar_sello", { cfg });
-        const d = await pdfjs.getDocument({ data: new Uint8Array(bytes) }).promise;
-        const p = await d.getPage(1);
-        const v = p.getViewport({ scale: 2 * (window.devicePixelRatio || 1) });
-        const c = vista.current;
-        if (cancelado || !c) return;
-        c.width = v.width; c.height = v.height;
-        await p.render({ canvasContext: c.getContext("2d")!, viewport: v, canvas: c }).promise;
-      } catch { /* la vista previa es solo de ayuda */ }
-    }, 250);
-    return () => { cancelado = true; clearTimeout(t); };
-  }, [cfg?.logo, cfg?.telefono, cfg?.sitio_web]);
-
-  async function elegirLogo() {
-    const r = await open({ multiple: false, filters: [{ name: "Imagen PNG", extensions: ["png"] }] });
-    if (typeof r === "string" && cfg) setCfg({ ...cfg, logo: r });
-  }
-  async function restaurar() { setCfg(await invoke<Config>("config_por_defecto")); setGuardado(false); }
-  if (!cfg) return null;
-
-  return (
-    <div className="fondo">
-      <form className="dialogo ancho" onSubmit={e => { e.preventDefault(); guardar(); }}>
-        <h2>Ajustes</h2>
-        <div className="cuerpo">
-          <h3>Conexión y tarjeta</h3>
-          <label className="campo"><span>Servidor de sello de tiempo</span>
-            <input value={cfg.servidor_sellado_tiempo} onChange={e => setCfg({ ...cfg, servidor_sellado_tiempo: e.target.value })} />
-          </label>
-          <label className="campo"><span>Controlador de la tarjeta<small>Vacío = se detecta solo</small></span>
-            <input value={cfg.controlador_tarjeta} onChange={e => setCfg({ ...cfg, controlador_tarjeta: e.target.value })} />
-          </label>
-
-          <h3>Datos en la firma <small>(opcionales)</small></h3>
-          <div className="campo"><span>Logo<small>Imagen PNG</small></span>
-            <div className="fila">
-              <input readOnly aria-label="Logo" value={cfg.logo} placeholder="Sin logo" />
-              <button type="button" onClick={elegirLogo}>Elegir…</button>
-              {cfg.logo && <button type="button" onClick={() => setCfg({ ...cfg, logo: "" })}>Quitar</button>}
-            </div>
-          </div>
-          <label className="campo"><span>Teléfono</span>
-            <input value={cfg.telefono} onChange={e => setCfg({ ...cfg, telefono: e.target.value })} />
-          </label>
-          <label className="campo"><span>Página web</span>
-            <input value={cfg.sitio_web} onChange={e => setCfg({ ...cfg, sitio_web: e.target.value })} />
-          </label>
-          <div className="vista-sello">
-            <small>Así se verá la firma</small>
-            <canvas ref={vista} />
-          </div>
-        </div>
-        {error && <p className="error" role="alert">{error}</p>}
-        {guardado && <p className="exito-mini" role="status"><Check /> Guardado</p>}
-        <div className="botones separados">
-          <button type="button" onClick={restaurar}>Reset</button>
-          <div className="derecha">
-            <button type="button" onClick={cerrar}>Cancelar</button>
-            <button className="principal">Guardar</button>
-          </div>
-        </div>
-      </form>
-    </div>
-  );
-}
 
 export default function App() {
   const [ruta, setRuta] = useState<string | null>(null);

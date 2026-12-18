@@ -20,7 +20,7 @@ cargo fmt --manifest-path src-tauri/Cargo.toml
 
 - `src-tauri/src/firma.rs`: sello visible, firma PAdES por PKCS#11, sello de tiempo SINPE. `ltv.rs`: DSS con OCSP/CRL; si falla, no se firma. Adaptados de KuantaSign.
 - `src-tauri/src/config.rs`: `config.json` editable desde «Ajustes», con valores por defecto.
-- `src-tauri/src/lib.rs`: comandos de Tauri. `src/App.tsx`: toda la interfaz.
+- `src-tauri/src/lib.rs`: comandos de Tauri. `src/App.tsx`: visor y firma; `src/componentes/`: Ajustes, avisos; `src/errores.ts`: mensajes de error en lenguaje sencillo.
 - `src-tauri/recursos/`: certificados de la jerarquía nacional.
 - `src-tauri/msix/`: manifiesto y script del paquete para la Microsoft Store.
 - Ícono y sello: proyecto «SimpleSign – sello visible y logos» de Lienzo.

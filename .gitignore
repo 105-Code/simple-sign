@@ -1,24 +1,49 @@
-# Logs
+# Dependencias y compilación
+node_modules
+.pnpm-store
+dist
+dist-ssr
+coverage
+*.tsbuildinfo
+
+# Registros
 logs
 *.log
 npm-debug.log*
 yarn-debug.log*
-yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
+# Secretos y certificados privados (los .pem públicos de src-tauri/recursos sí se versionan)
+.env
+.env.*
+*.p12
+*.pfx
+*.key
 
-# Editor directories and files
+# Paquetes e instaladores generados
+*.msix
+*.msixbundle
+*.appx
+*.exe
+*.dmg
+
+# Archivos locales
+*.local
+.claude/settings.local.json
+
+# Editores
 .vscode/*
 !.vscode/extensions.json
 .idea
-.DS_Store
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini

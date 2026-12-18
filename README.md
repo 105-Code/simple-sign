@@ -38,7 +38,9 @@ La lógica de firma vive en Rust (`src-tauri/src/`), nunca en el frontend:
 | `ltv.rs` | Datos de validación a largo plazo (DSS con OCSP/CRL) |
 | `config.rs` | Lectura, escritura y validación de `config.json` |
 | `lib.rs` | Comandos de Tauri que usa la interfaz |
-| `src/App.tsx` | Toda la interfaz (visor, diálogo del PIN, Ajustes) |
+| `src/App.tsx` | Visor y diálogo del PIN |
+| `src/componentes/` | Ajustes y avisos de error |
+| `src/errores.ts` | Traducción de errores técnicos a mensajes sencillos |
 
 ## Requisitos
 

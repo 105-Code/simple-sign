@@ -3,7 +3,8 @@ name = "simple-sign"
 version = "1.1.0"
 description = "Firma PDFs con la firma digital de Costa Rica"
 license = "GPL-3.0-or-later"
-authors = ["you"]
+authors = ["105Code"]
+repository = "https://github.com/105-Code/simple-sign"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

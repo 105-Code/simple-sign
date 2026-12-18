@@ -30,6 +30,23 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "publisher": "105Code",
+    "copyright": "Copyright © 2026 105Code",
+    "category": "Productivity",
+    "shortDescription": "Firma PDFs con la firma digital de Costa Rica",
+    "longDescription": "SimpleSign es un visor sencillo para firmar documentos PDF con la tarjeta de firma digital de Costa Rica. Se abre el documento, se marca dónde va la firma y se escribe el PIN.",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Spanish"
+        ],
+        "displayLanguageSelector": false
+      }
+    }
   }
 }
